@@ -1,0 +1,11 @@
+{
+  "name": "env-contract-check",
+  "version": "1.0.0",
+  "description": "Compare .env.example and .env variable names without exposing secret values.",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "bin": { "env-contract-check": "./src/cli.js" },
+  "scripts": { "test": "node --test", "check": "node --check src/contract.js && node --check src/cli.js" },
+  "keywords": ["dotenv", "environment-variables", "configuration", "cli", "secrets"],
+  "license": "MIT"
+}
