@@ -1,45 +1,59 @@
 const KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
-function finding(severity, code, key, message) {
-  return { severity, code, key, message };
+function finding(severity, code, key, message, line) {
+  return { severity, code, key, message, ...(line ? { line } : {}) };
 }
 
-function parseValue(raw) {
+function inspectValue(raw) {
   const value = raw.trim();
-  if (value.startsWith('"') || value.startsWith("'")) {
-    const quote = value[0];
-    const end = value.indexOf(quote, 1);
-    return end === -1 ? value.slice(1) : value.slice(1, end);
+  if (value === "") return { empty: true, valid: true };
+
+  const first = value[0];
+  if (first === '"' || first === "'") {
+    const closing = value.indexOf(first, 1);
+    if (closing === -1) return { empty: false, valid: false };
+    const tail = value.slice(closing + 1).trim();
+    if (tail && !tail.startsWith("#")) return { empty: false, valid: false };
+    return { empty: value.slice(1, closing) === "", valid: true };
   }
-  return value.replace(/\s+#.*$/, "").trim();
+
+  const unquoted = value.replace(/\s+#.*$/, "").trim();
+  return { empty: unquoted === "", valid: true };
 }
 
 export function parseEnv(text) {
   if (typeof text !== "string") throw new TypeError("Environment file content must be a string.");
 
+  const normalized = text.replace(/^\uFEFF/, "");
   const entries = new Map();
   const duplicates = [];
   const invalidLines = [];
 
-  for (const [index, original] of text.split(/\r?\n/).entries()) {
+  for (const [index, original] of normalized.split(/\r?\n/).entries()) {
     const line = original.trim();
     if (!line || line.startsWith("#")) continue;
 
     const match = line.match(/^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/);
-    if (!match) {
+    if (!match || !KEY_PATTERN.test(match[1])) {
       invalidLines.push(index + 1);
       continue;
     }
 
     const key = match[1];
+    const parsed = inspectValue(match[2]);
+    if (!parsed.valid) {
+      invalidLines.push(index + 1);
+      continue;
+    }
+
     if (entries.has(key)) duplicates.push({ key, line: index + 1 });
-    entries.set(key, { empty: parseValue(match[2]) === "", line: index + 1 });
+    entries.set(key, { empty: parsed.empty, line: index + 1 });
   }
 
   return { entries, duplicates, invalidLines };
 }
 
-export function compareEnv(exampleText, actualText) {
+export function compareEnv(exampleText, actualText, options = {}) {
   const example = parseEnv(exampleText);
   const actual = parseEnv(actualText);
   const findings = [];
@@ -54,22 +68,14 @@ export function compareEnv(exampleText, actualText) {
 
   for (const key of actual.entries.keys()) {
     if (!example.entries.has(key)) {
-      findings.push(finding("info", "ENV_KEY_UNDOCUMENTED", key, "This variable exists in the actual environment file but is not documented in the example."));
+      findings.push(finding(options.strict ? "warning" : "info", "ENV_KEY_UNDOCUMENTED", key, "This variable exists in the actual environment file but is not documented in the example."));
     }
   }
 
-  for (const item of example.duplicates) {
-    findings.push(finding("warning", "EXAMPLE_KEY_DUPLICATE", item.key, "This key appears more than once in the example file (later value wins)."));
-  }
-  for (const item of actual.duplicates) {
-    findings.push(finding("warning", "ENV_KEY_DUPLICATE", item.key, "This key appears more than once in the actual file (later value wins)."));
-  }
-  for (const line of example.invalidLines) {
-    findings.push(finding("warning", "EXAMPLE_LINE_UNRECOGNIZED", null, "The example file contains an unrecognized assignment on line " + line + "."));
-  }
-  for (const line of actual.invalidLines) {
-    findings.push(finding("warning", "ENV_LINE_UNRECOGNIZED", null, "The actual file contains an unrecognized assignment on line " + line + "."));
-  }
+  for (const item of example.duplicates) findings.push(finding("warning", "EXAMPLE_KEY_DUPLICATE", item.key, "This key appears more than once in the example file (later value wins).", item.line));
+  for (const item of actual.duplicates) findings.push(finding("warning", "ENV_KEY_DUPLICATE", item.key, "This key appears more than once in the actual file (later value wins).", item.line));
+  for (const line of example.invalidLines) findings.push(finding("warning", "EXAMPLE_LINE_UNRECOGNIZED", null, "The example file contains an unrecognized or malformed assignment on line " + line + ".", line));
+  for (const line of actual.invalidLines) findings.push(finding("warning", "ENV_LINE_UNRECOGNIZED", null, "The actual file contains an unrecognized or malformed assignment on line " + line + ".", line));
 
   return {
     findings,
@@ -90,7 +96,8 @@ export function formatReport(report) {
   } else {
     for (const item of report.findings) {
       const key = item.key ? " " + item.key : "";
-      lines.push("[" + item.severity.toUpperCase() + "] " + item.code + key + ": " + item.message);
+      const line = item.line ? " (line " + item.line + ")" : "";
+      lines.push("[" + item.severity.toUpperCase() + "] " + item.code + key + line + ": " + item.message);
     }
   }
   lines.push(
