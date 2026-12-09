@@ -1,11 +1,43 @@
 {
   "name": "env-contract-check",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Compare .env.example and .env variable names without exposing secret values.",
   "type": "module",
-  "engines": { "node": ">=20" },
-  "bin": { "env-contract-check": "./src/cli.js" },
-  "scripts": { "test": "node --test", "check": "node --check src/contract.js && node --check src/cli.js" },
-  "keywords": ["dotenv", "environment-variables", "configuration", "cli", "secrets"],
+  "engines": {
+    "node": ">=20"
+  },
+  "bin": {
+    "env-contract-check": "./src/cli.js"
+  },
+  "exports": {
+    ".": "./src/contract.js"
+  },
+  "files": [
+    "src/",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "test": "node --test",
+    "check": "node --check src/contract.js && node --check src/cli.js",
+    "prepublishOnly": "npm test && npm run check"
+  },
+  "keywords": [
+    "dotenv",
+    "environment-variables",
+    "configuration",
+    "cli",
+    "secrets",
+    "nodejs"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Sjehd/env-contract-check.git"
+  },
+  "homepage": "https://github.com/Sjehd/env-contract-check#readme",
+  "bugs": {
+    "url": "https://github.com/Sjehd/env-contract-check/issues"
+  },
   "license": "MIT"
 }
