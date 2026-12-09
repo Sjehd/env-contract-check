@@ -14,6 +14,7 @@ A zero-dependency Node.js CLI that compares the variable names in .env.example a
     node src/cli.js
     node src/cli.js --example=config/.env.example --env=.env.production
     node src/cli.js --json
+    node src/cli.js --strict
 
 Install globally after publishing:
 
@@ -22,17 +23,17 @@ Install globally after publishing:
 
 ## Findings
 
-- ENV_KEY_MISSING: a documented key is absent from the actual file.
+- ENV_KEY_MISSING: a documented key is absent from the actual environment file.
 - ENV_VALUE_EMPTY: a documented key exists but has an empty value.
 - ENV_KEY_UNDOCUMENTED: the actual file contains a key not listed in the example.
 - Duplicate keys: the same key appears more than once.
-- Unrecognized lines: a line does not match a basic KEY=value assignment.
+- Unrecognized lines: a line does not match a basic KEY=value assignment or has malformed quotes.
 
-Extra keys are informational, not failures. Missing keys and warnings produce a non-zero exit code.
+Extra keys are informational by default. With --strict, they become warnings. Missing keys and warnings produce a non-zero exit code.
 
 ## Supported syntax and limitations
 
-The parser supports KEY=value, export KEY=value, blank lines, comments, and simple single- or double-quoted values. It does not execute shell expressions, expand variables, parse multiline quoted values, or implement every dotenv dialect. Review unusual syntax manually.
+The parser supports KEY=value, export KEY=value, blank lines, comments, and simple single- or double-quoted values with trailing comments. It does not execute shell expressions, expand variables, parse multiline quoted values, or implement every dotenv dialect. Review unusual syntax manually.
 
 The program reads the files you explicitly point it to. It does not contact services, load values into a shell, or modify either file.
 

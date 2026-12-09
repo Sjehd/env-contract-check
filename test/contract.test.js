@@ -2,8 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { compareEnv, formatReport, parseEnv } from "../src/contract.js";
 
-test("parses assignments, export prefixes, comments, and quoted values", () => {
-  const parsed = parseEnv("# comment\nPORT=3000\nexport API_KEY='secret-value'\nEMPTY=\"\"\n");
+test("parses assignments, export prefixes, comments, BOM, and quoted values", () => {
+  const parsed = parseEnv("\uFEFF# comment\nPORT=3000\nexport API_KEY='secret-value'\nEMPTY=\"\"\n");
   assert.deepEqual([...parsed.entries.keys()], ["PORT", "API_KEY", "EMPTY"]);
   assert.equal(parsed.entries.get("EMPTY").empty, true);
   assert.equal(parsed.entries.get("API_KEY").empty, false);
@@ -23,15 +23,26 @@ test("reports empty actual values without revealing their content", () => {
   assert.ok(!JSON.stringify(report).includes("example"));
 });
 
-test("reports undocumented actual keys as informational", () => {
+test("reports undocumented actual keys as informational by default", () => {
   const report = compareEnv("PORT=3000\n", "PORT=4000\nLOCAL_ONLY=true\n");
-  assert.ok(report.findings.some((item) => item.code === "ENV_KEY_UNDOCUMENTED" && item.key === "LOCAL_ONLY"));
+  assert.ok(report.findings.some((item) => item.code === "ENV_KEY_UNDOCUMENTED" && item.severity === "info"));
+});
+
+test("strict mode makes undocumented keys warnings", () => {
+  const report = compareEnv("PORT=3000\n", "PORT=4000\nLOCAL_ONLY=true\n", { strict: true });
+  assert.ok(report.findings.some((item) => item.code === "ENV_KEY_UNDOCUMENTED" && item.severity === "warning"));
 });
 
 test("detects duplicate keys in both files", () => {
   const report = compareEnv("A=1\nA=2\n", "B=1\nB=2\n");
   assert.ok(report.findings.some((item) => item.code === "EXAMPLE_KEY_DUPLICATE"));
   assert.ok(report.findings.some((item) => item.code === "ENV_KEY_DUPLICATE"));
+});
+
+test("flags malformed quoted values without revealing values", () => {
+  const report = compareEnv("TOKEN=valid\n", "TOKEN=\"secret-without-end\n");
+  assert.ok(report.findings.some((item) => item.code === "ENV_LINE_UNRECOGNIZED"));
+  assert.ok(!JSON.stringify(report).includes("secret"));
 });
 
 test("flags unrecognized lines without echoing values", () => {
